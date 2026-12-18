@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Price Alarm</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Price Alarm">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0f14">
+<link rel="apple-touch-icon" id="icon" href="">
+<style>
+:root{--bg:#0b0f14;--card:#151b23;--line:#243040;--tx:#e8eef5;--mut:#8a9bb0;--ok:#2ecc71;--bad:#ff4d5e;--acc:#4da3ff;--warn:#f5b942}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.35 -apple-system,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 40px)}
+h1{font-size:22px;margin:0}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:0}
+input,select,button{font:inherit;color:var(--tx);background:#0e141b;border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
+button{background:var(--acc);border:0;color:#04101e;font-weight:700}button.sec{background:#202b38;color:var(--tx);font-weight:600}button.danger{background:var(--bad);color:#fff}
+button.big{padding:16px;font-size:18px}.dot{width:10px;height:10px;border-radius:50%;background:var(--mut);display:inline-block;margin-right:6px}
+.dot.live{background:var(--ok)}.dot.wait{background:var(--warn)}.dot.off{background:var(--bad)}
+.alert{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.alert:first-child{border-top:0}
+.alert .sym{font-weight:800;font-size:18px}.alert .meta{color:var(--mut);font-size:13px}.alert .px{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
+.alert button{width:auto;padding:8px 10px;font-size:13px}.small{color:var(--mut);font-size:13px}
+.up{color:var(--ok)}.down{color:var(--bad)}
+#ov{position:fixed;inset:0;background:rgba(120,0,10,.96);z-index:9;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px);animation:fl 1s infinite alternate}
+@keyframes fl{to{background:rgba(190,20,35,.98)}}#ov h1{font-size:34px;text-align:center}#ov .ev{background:rgba(0,0,0,.35);border-radius:14px;padding:12px;margin:8px 0;font-size:20px}
+#ov .list{flex:1;overflow:auto}#ov button{background:#fff;color:#900;font-size:22px;padding:20px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Price Alarm</h1><div class="small" style="flex:none;text-align:right"><span class="dot off" id="dot"></span><span id="status">Stopped</span></div></div>
+
+<div class="card" id="keycard">
+  <h2>1 · Live data key (free)</h2>
+  <input id="key" placeholder="Paste your Finnhub API key" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="small" style="margin-top:8px">Get a free key at <b>finnhub.io</b> (Register, then copy the API key). It stays on this phone only.</div>
+</div>
+
+<div class="card">
+  <button class="big" id="go">▶ Start monitoring</button>
+  <div class="small" style="margin-top:8px" id="hint">Tap Start once after opening the app (it unlocks sound). Keep the app open on screen: iPhone pauses web apps when the phone locks.</div>
+</div>
+
+<div class="card">
+  <h2>New alert</h2>
+  <div class="row"><input id="sym" placeholder="Ticker e.g. AAPL" autocapitalize="characters" autocomplete="off"><input id="lvl" placeholder="Price e.g. 100" inputmode="decimal"></div>
+  <div class="row" style="margin-top:8px"><select id="dir"><option value="both">Alarm when it crosses either way</option><option value="up">Only when rising to / above</option><option value="down">Only when falling to / below</option></select><button id="add" style="flex:0 0 90px">Add</button></div>
+  <div class="small" style="margin-top:8px">Alerts never delete. Each time price crosses the level again, it rings again.</div>
+</div>
+
+<div class="card"><h2>Alerts</h2><div id="alerts"><div class="small">No alerts yet.</div></div></div>
+
+<div class="card">
+  <h2>Alarm sound</h2>
+  <select id="tone"></select>
+  <div id="customBox" style="display:none;margin-top:8px">
+    <input id="custom" placeholder="Notes e.g. C5 E5 G5:0.4 - C6" autocapitalize="characters">
+    <select id="wave" style="margin-top:8px"><option>sine</option><option>triangle</option><option>square</option><option>sawtooth</option></select>
+    <div class="small" style="margin-top:6px">Notes: C4 to B6, # or b for sharps/flats, :seconds for length, - for a rest.</div>
+  </div>
+  <div style="margin-top:10px" class="small">Volume <span id="volv"></span></div><input type="range" id="vol" min="0.1" max="1" step="0.05" style="padding:0">
+  <div class="row" style="margin-top:10px"><div><div class="small">Rings</div><select id="repeats"><option value="0">Until I stop it</option><option value="1">1 time</option><option value="3">3 times</option><option value="5">5 times</option><option value="10">10 times</option></select></div>
+  <div><div class="small">Min seconds between alarms per alert</div><select id="cool"><option value="0">0 (every cross)</option><option value="3">3</option><option value="10">10</option><option value="30">30</option><option value="60">60</option></select></div></div>
+  <div class="row" style="margin-top:10px"><button class="sec" id="prev">▶ Preview</button><button class="sec" id="prevStop">■ Stop</button></div>
+  <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="wake" style="width:auto"> Keep screen awake while monitoring</label>
+  <div class="small" style="margin-top:8px">Make sure the side ring/silent switch is not muted and volume is up.</div>
+</div>
+
+<div class="card"><h2>Recent alarms</h2><div id="hist" class="small">None yet.</div><button class="sec" id="clr" style="margin-top:10px">Clear history</button></div>
+
+<div class="card small"><h2>Install on iPhone</h2>Host this one file over https (e.g. Netlify Drop or GitHub Pages), open it in Safari, tap Share, then Add to Home Screen. Open it from the Home Screen icon.<br><br>US stocks trade 9:30am to 4:00pm New York time (6:30pm to 1:00am in Dubai). Outside those hours prices do not move, so no alarms will fire.</div>
+
+<div id="ov"><h1>🚨 PRICE ALARM</h1><div class="list" id="ovlist"></div><button id="stop">STOP ALARM</button></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const DEF={key:"",alerts:[],tone:"bell",custom:"C5 E5 G5 C6",wave:"triangle",vol:0.9,repeats:0,cool:3,wake:true};
+let S=Object.assign({},DEF,store.get("pa_state",{}));
+S.alerts.forEach(a=>{a.side=null});
+let history=store.get("pa_hist",[]);
+const prices={};
+let running=false,ws=null,retry=null,backoff=1000,pollT=null,lastTick=0;
+
+//#LOGIC-START
+function sideOf(p,level){return p>=level?"above":"below"}
+// Returns "up" / "down" when this tick is an alarm-worthy crossing, else null. Mutates a.side and a.last.
+function evalAlert(a,p,now,cool){
+  const side=sideOf(p,a.level);let fire=null;
+  if(a.side&&a.side!==side){
+    const up=side==="above";
+    if(a.dir==="both"||(a.dir==="up"&&up)||(a.dir==="down"&&!up)){
+      if(now-(a.last||0)>=cool*1000){fire=up?"up":"down";a.last=now;a.count=(a.count||0)+1}
+    }
+  }
+  a.side=side;return fire;
+}
+const SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function noteFreq(n){const m=/^([A-G])([#b]?)(\d)$/i.exec(n);if(!m)return null;const s=SEMI[m[1].toUpperCase()]+(m[2]==="#"?1:m[2]==="b"?-1:0)+(parseInt(m[3],10)+1)*12;return 440*Math.pow(2,(s-69)/12)}
+function parseSeq(str){return String(str).trim().split(/\s+/).map(tok=>{const p=tok.split(":");const dur=Math.min(2,Math.max(0.05,parseFloat(p[1])||0.2));if(p[0]==="-"||p[0]==="_")return{f:0,d:dur};const f=noteFreq(p[0]);return f?{f,d:dur}:null}).filter(Boolean)}
+//#LOGIC-END
+
+const TONES={
+  bell:{n:"Classic bell",w:"sine",s:"E6:0.18 C6:0.18 E6:0.18 C6:0.18 E6:0.18 C6:0.18 -:0.4"},
+  siren:{n:"Siren",w:"sawtooth",s:"A5:0.35 E5:0.35 A5:0.35 E5:0.35 A5:0.35 E5:0.35"},
+  arp:{n:"Rising arpeggio",w:"triangle",s:"C5:0.12 E5:0.12 G5:0.12 C6:0.12 G5:0.12 E5:0.12 C5:0.12 E5:0.12 G5:0.12 C6:0.4 -:0.3"},
+  digital:{n:"Digital beeps",w:"square",s:"A6:0.1 -:0.06 A6:0.1 -:0.06 A6:0.1 -:0.06 A6:0.1 -:0.5"},
+  fanfare:{n:"Fanfare",w:"square",s:"G4:0.15 C5:0.15 E5:0.15 G5:0.4 E5:0.15 G5:0.6 -:0.3"},
+  chime:{n:"Soft chime",w:"sine",s:"E5:0.4 G5:0.4 C6:0.9 -:0.4"},
+  custom:{n:"Custom melody…",w:null,s:null}
+};
+
+// ---------- audio ----------
+let ctx=null,keep=null,ringing=false,ringTimer=null,loops=0;
+function silentWav(){const sr=8000,n=sr,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,"RIFF");v.setUint32(4,36+n,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,"data");v.setUint32(40,n,true);
+  for(let i=0;i<n;i++)v.setUint8(44+i,128);return URL.createObjectURL(new Blob([b],{type:"audio/wav"}))}
+function ensureAudio(){
+  try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}
+  if(!ctx){const C=window.AudioContext||window.webkitAudioContext;if(C)ctx=new C()}
+  if(ctx&&ctx.state!=="running")ctx.resume().catch(()=>{});
+  if(!keep){try{keep=new Audio(silentWav());keep.loop=true;keep.volume=0.01}catch(e){}}
+  if(keep&&keep.paused)keep.play().catch(()=>{});
+}
+function currentSeq(){
+  if(S.tone==="custom"){return{seq:parseSeq(S.custom),wave:S.wave}}
+  const t=TONES[S.tone]||TONES.bell;return{seq:parseSeq(t.s),wave:t.w};
+}
+function playSeq(){
+  ensureAudio();if(!ctx)return 1000;
+  let {seq,wave}=currentSeq();if(!seq.length)seq=parseSeq(TONES.bell.s);
+  let t=ctx.currentTime+0.05;const vol=Math.min(1,S.vol)*0.9;
+  seq.forEach(n=>{if(n.f){const o=ctx.createOscillator(),g=ctx.createGain();o.type=wave||"sine";o.frequency.value=n.f;
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+n.d*0.97);
+    o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+n.d)}t+=n.d});
+  return (t-ctx.currentTime)*1000;
+}
+function startRing(){
+  if(ringing)return;ringing=true;loops=0;
+  (function loop(){if(!ringing)return;const ms=playSeq();loops++;
+    try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
+    if(S.repeats>0&&loops>=S.repeats){ringTimer=setTimeout(()=>{ringing=false},ms);return}
+    ringTimer=setTimeout(loop,ms+300)})();
+}
+function stopRing(){ringing=false;clearTimeout(ringTimer)}
+
+// ---------- alarms ----------
+function fmtT(t){return new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"})}
+function fire(a,p,dir){
+  const ev={t:Date.now(),sym:a.sym,level:a.level,price:p,dir};
+  history.unshift(ev);history=history.slice(0,40);store.set("pa_hist",history);save();
+  const d=document.createElement("div");d.className="ev";
+  d.textContent=(dir==="up"?"▲ ":"▼ ")+a.sym+" hit $"+a.level+" (now $"+p+") "+fmtT(ev.t);
+  $("ovlist").prepend(d);$("ov").style.display="flex";startRing();renderHist();
+}
+function dismiss(){stopRing();$("ov").style.display="none";$("ovlist").textContent=""}
+
+function onPrice(sym,p,t){
+  if(!(p>0))return;prices[sym]=p;lastTick=Date.now();
+  const now=Date.now();
+  S.alerts.forEach(a=>{if(a.sym!==sym||a.paused)return;const f=evalAlert(a,p,now,S.cool);if(f)fire(a,p,f)});
+  scheduleRender();
+}
+
+// ---------- data feed (Finnhub) ----------
+function syms(){return [...new Set(S.alerts.filter(a=>!a.paused).map(a=>a.sym))]}
+function setStatus(txt,cls){$("status").textContent=txt;$("dot").className="dot "+cls}
+function wsSend(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
+function sub(s){wsSend({type:"subscribe",symbol:s})}
+function connect(){
+  if(!running||!S.key)return;
+  clearTimeout(retry);if(ws){ws.onclose=null;try{ws.close()}catch(e){}}
+  setStatus("Connecting…","wait");
+  try{ws=new WebSocket("wss://ws.finnhub.io?token="+encodeURIComponent(S.key))}catch(e){setStatus("Socket error","off");retry=setTimeout(connect,5000);return}
+  ws.onopen=()=>{backoff=1000;setStatus("Live","live");syms().forEach(sub)};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+    if(m.type==="trade"&&Array.isArray(m.data)){m.data.slice().sort((a,b)=>a.t-b.t).forEach(t=>onPrice(t.s,t.p,t.t))}
+    else if(m.type==="error"){setStatus("Feed error: "+(m.msg||"check key"),"off")}};
+  ws.onclose=()=>{if(!running)return;setStatus("Reconnecting…","wait");retry=setTimeout(connect,backoff);backoff=Math.min(backoff*2,15000)};
+  ws.onerror=()=>{};
+}
+async function quote(s){
+  try{const r=await fetch("https://finnhub.io/api/v1/quote?symbol="+encodeURIComponent(s)+"&token="+encodeURIComponent(S.key));
+    if(r.status===401||r.status===403){setStatus("Invalid API key","off");return}
+    if(!r.ok)return;const j=await r.json();if(j&&j.c>0)onPrice(s,j.c,j.t)}catch(e){}
+}
+function pollAll(){if(!running||!S.key)return;const list=syms();if(list.length>20)return;
+  list.forEach((s,i)=>setTimeout(()=>quote(s),i*300))}
+
+function start(){
+  if(!S.key){alert2("Paste your Finnhub API key first.");return}
+  running=true;ensureAudio();$("go").textContent="■ Stop monitoring";$("go").className="big danger";
+  syms().forEach((s,i)=>setTimeout(()=>quote(s),i*300));
+  connect();clearInterval(pollT);pollT=setInterval(pollAll,20000);requestWake();
+}
+function stopAll(){
+  running=false;clearInterval(pollT);clearTimeout(retry);if(ws){ws.onclose=null;try{ws.close()}catch(e){}ws=null}
+  setStatus("Stopped","off");$("go").textContent="▶ Start monitoring";$("go").className="big";releaseWake();
+}
+function alert2(m){$("hint").textContent=m;$("hint").style.color="#f5b942"}
+
+// ---------- wake lock ----------
+let wl=null;
+async function requestWake(){try{if(S.wake&&running&&"wakeLock" in navigator&&!wl){wl=await navigator.wakeLock.request("screen");wl.addEventListener("release",()=>{wl=null})}}catch(e){wl=null}}
+function releaseWake(){try{wl&&wl.release()}catch(e){}wl=null}
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="visible"&&running){requestWake();ensureAudio();pollAll();if(!ws||ws.readyState>1){backoff=1000;connect()}}
+});
+
+// ---------- UI ----------
+function save(){store.set("pa_state",S)}
+let rq=false;function scheduleRender(){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;renderAlerts()})}
+const SAFE=/[^A-Z0-9.\-:]/g;
+function renderAlerts(){
+  const box=$("alerts");
+  if(!S.alerts.length){box.innerHTML='<div class="small">No alerts yet.</div>';return}
+  box.textContent="";
+  S.alerts.forEach(a=>{
+    const p=prices[a.sym],el=document.createElement("div");el.className="alert";
+    const left=document.createElement("div");
+    const s=document.createElement("div");s.className="sym";s.textContent=a.sym;
+    const m=document.createElement("div");m.className="meta";
+    m.textContent=(a.dir==="both"?"↕ either way":a.dir==="up"?"▲ rising":"▼ falling")+" @ $"+a.level+" · rang "+(a.count||0)+"×"+(a.paused?" · paused":"");
+    left.append(s,m);
+    const r=document.createElement("div");r.className="px";
+    const pr=document.createElement("div");pr.style.fontWeight="700";pr.textContent=p?("$"+p.toFixed(2)):"waiting…";
+    if(p)pr.className=p>=a.level?"up":"down";
+    r.append(pr);
+    const b1=document.createElement("button");b1.className="sec";b1.textContent=a.paused?"Resume":"Pause";
+    b1.onclick=()=>{a.paused=!a.paused;a.side=null;save();if(running){syms().forEach(sub);quote(a.sym)}renderAlerts()};
+    const b2=document.createElement("button");b2.className="sec";b2.textContent="✕";
+    b2.onclick=()=>{S.alerts=S.alerts.filter(x=>x!==a);save();if(!S.alerts.some(x=>x.sym===a.sym))wsSend({type:"unsubscribe",symbol:a.sym});renderAlerts()};
+    el.append(left,r,b1,b2);box.append(el);
+  });
+}
+function renderHist(){
+  const h=$("hist");if(!history.length){h.textContent="None yet.";return}
+  h.textContent="";history.forEach(e=>{const d=document.createElement("div");d.style.padding="4px 0";
+    d.textContent=fmtT(e.t)+"  "+(e.dir==="up"?"▲":"▼")+" "+e.sym+" crossed $"+e.level+" (now $"+e.price+")";h.append(d)});
+}
+function addAlert(){
+  const sym=$("sym").value.toUpperCase().replace(SAFE,""),level=parseFloat($("lvl").value);
+  if(!sym||!(level>0)){alert2("Enter a ticker and a price above 0.");return}
+  const a={id:Date.now(),sym,level,dir:$("dir").value,paused:false,side:null,count:0};
+  S.alerts.push(a);save();$("sym").value="";$("lvl").value="";renderAlerts();
+  if(running){sub(sym);quote(sym)}
+}
+function init(){
+  const sel=$("tone");Object.keys(TONES).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=TONES[k].n;sel.append(o)});
+  $("key").value=S.key;sel.value=S.tone;$("custom").value=S.custom;$("wave").value=S.wave;$("vol").value=S.vol;$("repeats").value=String(S.repeats);$("cool").value=String(S.cool);$("wake").checked=S.wake;
+  $("volv").textContent=Math.round(S.vol*100)+"%";$("customBox").style.display=S.tone==="custom"?"block":"none";
+  $("key").onchange=$("key").oninput=e=>{S.key=e.target.value.trim();save()};
+  sel.onchange=e=>{S.tone=e.target.value;$("customBox").style.display=S.tone==="custom"?"block":"none";save();stopRing();playSeq()};
+  $("custom").onchange=e=>{S.custom=e.target.value;save()};$("wave").onchange=e=>{S.wave=e.target.value;save()};
+  $("vol").oninput=e=>{S.vol=parseFloat(e.target.value);$("volv").textContent=Math.round(S.vol*100)+"%";save()};
+  $("repeats").onchange=e=>{S.repeats=parseInt(e.target.value,10);save()};$("cool").onchange=e=>{S.cool=parseInt(e.target.value,10);save()};
+  $("wake").onchange=e=>{S.wake=e.target.checked;save();S.wake?requestWake():releaseWake()};
+  $("prev").onclick=()=>{ensureAudio();playSeq()};$("prevStop").onclick=()=>{stopRing()};
+  $("go").onclick=()=>running?stopAll():start();$("add").onclick=addAlert;$("stop").onclick=dismiss;
+  $("clr").onclick=()=>{history=[];store.set("pa_hist",history);renderHist()};
+  $("lvl").onkeydown=e=>{if(e.key==="Enter")addAlert()};
+  renderAlerts();renderHist();setStatus("Stopped","off");
+  try{const c=document.createElement("canvas");c.width=c.height=180;const g=c.getContext("2d");g.fillStyle="#0b0f14";g.fillRect(0,0,180,180);
+    g.strokeStyle="#4da3ff";g.lineWidth=12;g.lineJoin="round";g.beginPath();g.moveTo(24,130);g.lineTo(65,85);g.lineTo(100,110);g.lineTo(156,45);g.stroke();
+    g.fillStyle="#ff4d5e";g.beginPath();g.arc(156,45,13,0,7);g.fill();$("icon").href=c.toDataURL("image/png")}catch(e){}
+}
+init();
+</script>
+</body>
+</html>
